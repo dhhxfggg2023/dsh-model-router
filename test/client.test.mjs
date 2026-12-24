@@ -114,6 +114,7 @@ async function mount(snapshot, catalogGroups = [], failures = [], mutateResult =
       register: (options, Component) => { registrations.push({ options, Component }); return () => {} },
     },
   }
+  ctx.get = (name) => name === 'remote.modelRouter' ? ctx.remote.modelRouter : undefined
   // One mount, one hook store: state must survive a re-render within a test
   // and must not leak into the next one.
   hookSlots.clear()

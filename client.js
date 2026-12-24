@@ -404,8 +404,14 @@ window.__ModuleLoader__.load({
         let timer = null
         const load = async () => {
           try {
-            // Never call via bare reference: Client Remote methods read this.ctx.
-            const owner = remote?.modelRouter
+            // Client Remote namespaces are registered as Cordis services under
+            // "remote.<namespace>". Reading ctx.remote.modelRouter directly is
+            // rejected by Cordis inject checks (the plugin declares only
+            // "remote.models"); ctx.get() looks up the mounted service without
+            // requiring it in inject. Keep the direct read as a test fallback.
+            const owner = typeof ctx?.get === 'function'
+              ? ctx.get('remote.modelRouter')
+              : remote?.modelRouter
             const call = owner?.[method]
             if (typeof call !== 'function') {
               if (live) {
