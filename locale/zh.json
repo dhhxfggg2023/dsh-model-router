@@ -44,6 +44,8 @@
   "recentModels": "最近对话模型切换",
   "recentModelsHint": "每次自动换模型的去向和原因，最新的在最上面。最多 20 条，仅保存在内存。",
   "noModelActivity": "还没有自动换过模型。",
+  "modelActivityLoading": "读取模型切换…",
+  "modelActivityFailed": "模型切换读取失败。",
   "thresholdTitle": "压缩阈值",
   "thresholdHint": "达到上下文窗口的这个比例就开始压缩旧对话。留空表示使用 DSH 默认值（0.8）。改动会在下一条请求、下一次压力检查时生效。",
   "thresholdRatio": "触发比例（0–1）",

@@ -9,29 +9,31 @@ window.__ModuleLoader__.load({
     /** Settings namespace == the Host entry id the bundle patch inserts. */
     const NAMESPACE = 'model-router'
 
-    /** Hand-written Client Remote descriptor for the Host status service. */
+    /**
+     * Hand-written Client Remote descriptors for the Host status service.
+     * Zero-argument methods: Client $mount requires every input codec to be
+     * `strict`, while Host SRC parameters always carry `src-json` codecs.
+     */
+    const statusMethod = method => ({
+      id: 'dsh-model-router#modelRouter/' + method,
+      namespace: 'modelRouter',
+      method,
+      service: 'modelRouterStatus',
+      invocation: { kind: 'direct' },
+      parameters: [],
+      result: {
+        mode: 'strict',
+        typeSymbol: 'dsh-model-router#modelRouter/' + method + ':result',
+        create: () => ({ parse: value => value }),
+        jsonSchema: { type: 'array', items: { type: 'object' } },
+      },
+    })
     const statusRemote = {
       package: 'dsh-model-router',
-      descriptors: [{
-        id: 'dsh-model-router#modelRouter/recent',
-        namespace: 'modelRouter',
-        method: 'recent',
-        service: 'modelRouterStatus',
-        invocation: { kind: 'direct' },
-        parameters: [{
-          name: 'scope',
-          wire: 'scope',
-          source: 'json',
-          codec: { mode: 'src-json' },
-          acceptsUndefined: true,
-        }],
-        result: {
-          mode: 'strict',
-          typeSymbol: 'dsh-model-router#modelRouter/recent:result',
-          create: () => ({ parse: value => value }),
-          jsonSchema: { type: 'array', items: { type: 'object' } },
-        },
-      }],
+      descriptors: [
+        statusMethod('conversationRecent'),
+        statusMethod('compactionRecent'),
+      ],
       methods: {},
       events: [],
       objects: [],
@@ -43,6 +45,8 @@ window.__ModuleLoader__.load({
       noActivity: '还没有压缩活动。触发一次压缩后这里会显示去向。',
       activityLoading: '读取压缩活动…',
       activityFailed: '压缩活动读取失败。',
+      modelActivityLoading: '读取模型切换…',
+      modelActivityFailed: '模型切换读取失败。',
       statusOk: '成功',
       statusError: '失败',
       statusDirect: '未改派',
@@ -101,6 +105,8 @@ window.__ModuleLoader__.load({
       noActivity: 'No compaction yet. Trigger one and its route will appear here.',
       activityLoading: 'Loading compaction activity…',
       activityFailed: 'Could not load compaction activity.',
+      modelActivityLoading: 'Loading model switches…',
+      modelActivityFailed: 'Could not load model switches.',
       statusOk: 'ok',
       statusError: 'failed',
       statusDirect: 'unchanged',
@@ -152,56 +158,61 @@ window.__ModuleLoader__.load({
       thresholdInvalidPair: 'The retained ratio must be below the trigger ratio.',
     }
 
-    // Host theme tokens only; literal colours are reserved for artwork.
+    // Host theme tokens and the content-font axis (--dsh-content-font-size / delta)
+    // only; literal colours are reserved for artwork.
     const css = `
-.dcmr-page{color:var(--dsw-alias-label-primary);padding:24px;max-width:820px;font-size:13px;line-height:1.5}
-.dcmr-page h2{font-size:20px;font-weight:600;margin:0 0 8px}
-.dcmr-help{font-size:12px;color:var(--dsw-alias-label-tertiary);max-width:560px;margin:0 0 20px}
-.dcmr-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--dsw-alias-border-l3)}
-.dcmr-idx{font-size:12px;color:var(--dsw-alias-label-tertiary);width:46px;flex:none}
+.dcmr-page{display:flex;flex-direction:column;gap:16px;max-width:720px;color:var(--dsw-alias-label-primary);font-family:var(--dsw-font-family);font-size:var(--dsh-content-font-size,14px);line-height:calc(22px + var(--dsh-content-font-delta,0px))}
+.dcmr-page h2{font-size:calc(18px + var(--dsh-content-font-delta,0px));line-height:calc(26px + var(--dsh-content-font-delta,0px));font-weight:500;margin:0;color:var(--dsw-alias-label-primary)}
+.dcmr-help{font-size:var(--dsh-content-font-size-secondary,13px);line-height:calc(20px + var(--dsh-content-font-delta-secondary,0px));color:var(--dsw-alias-label-tertiary);margin:0;overflow-wrap:anywhere}
+.dcmr-row{display:flex;align-items:center;gap:10px;padding:8px 0}
+.dcmr-idx{font-size:var(--dsh-content-font-size-secondary,13px);color:var(--dsw-alias-label-tertiary);width:5.5em;flex:none;font-variant-numeric:tabular-nums}
 .dcmr-grow{flex:1;min-width:0}
 .dcmr-picker{position:relative}
-.dcmr-trigger{font:inherit;color:var(--dsw-alias-label-secondary);background:transparent;border:0;border-radius:var(--dsw-radius-sm,6px);cursor:pointer;width:100%;max-width:320px;padding:6px 8px;display:flex;gap:8px;align-items:center;text-align:left}
+.dcmr-trigger{box-sizing:border-box;font:inherit;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-3,var(--dsw-alias-bg-module-platform));border:0.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-md,8px);cursor:pointer;width:100%;max-width:360px;padding:6px 12px;display:flex;gap:8px;align-items:center;justify-content:space-between;text-align:left}
 .dcmr-trigger:hover,.dcmr-option:hover,.dcmr-option[data-active=true]{background:var(--dsw-alias-interactive-bg-hover)}
 .dcmr-trigger:focus-visible,.dcmr-option:focus-visible,.dcmr-icon:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary)}
 .dcmr-trigger:disabled,.dcmr-icon:disabled{opacity:.55;cursor:default}
 .dcmr-trigger span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dcmr-menu{position:absolute;left:0;top:calc(100% + 6px);z-index:1100;width:320px;max-width:calc(100vw - 48px);max-height:340px;display:flex;flex-direction:column;padding:4px;border:1px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-alias-bg-layer-2);box-shadow:var(--dsw-elevation-prominent);color:var(--dsw-alias-label-primary)}
+.dcmr-menu{position:absolute;left:0;top:calc(100% + 6px);z-index:1100;width:100%;min-width:280px;max-width:calc(100vw - 64px);max-height:340px;display:flex;flex-direction:column;padding:4px;border:0.5px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-alias-bg-layer-2);box-shadow:var(--dsw-elevation-prominent);color:var(--dsw-alias-label-primary);font-size:var(--dsh-content-font-size-secondary,13px)}
 .dcmr-searchrow{display:flex;align-items:center;padding:4px}
 .dcmr-search{min-width:0;width:100%;font:inherit;color:inherit;background:transparent;border:0;outline:0;padding:6px 8px}
 .dcmr-search::placeholder{color:var(--dsw-alias-label-caption)}
-.dcmr-clear{border:0;background:transparent;color:var(--dsw-alias-label-caption);cursor:pointer;padding:4px 8px}
+.dcmr-clear{border:0;background:transparent;color:var(--dsw-alias-label-caption);cursor:pointer;padding:4px 8px;font:inherit}
 .dcmr-groups{overflow:auto;min-height:0}
-.dcmr-provider{position:sticky;top:0;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-tertiary);font-size:12px;padding:8px 8px 4px;z-index:1}
+.dcmr-provider{position:sticky;top:0;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-tertiary);font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);padding:8px 8px 4px;z-index:1}
 .dcmr-option{width:100%;display:flex;align-items:center;gap:10px;justify-content:space-between;font:inherit;color:inherit;background:transparent;border:0;border-radius:var(--dsw-radius-sm,6px);cursor:pointer;padding:7px 8px;text-align:left}
 .dcmr-option:disabled{opacity:.55;cursor:default}
 .dcmr-copy{min-width:0;display:flex;flex-direction:column;gap:2px}
 .dcmr-copy span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dcmr-status{font-size:12px;color:var(--dsw-alias-label-tertiary);padding:12px 8px}
-.dcmr-error{color:var(--dsw-alias-state-error-primary)}
-.dcmr-icon{border:1px solid var(--dsw-alias-border-l1);background:transparent;color:var(--dsw-alias-label-secondary);border-radius:var(--dsw-radius-sm,6px);cursor:pointer;padding:5px 9px;font:inherit;flex:none}
+.dcmr-status{font-size:var(--dsh-content-font-size-secondary,13px);color:var(--dsw-alias-label-tertiary);margin:0}
+.dcmr-menu .dcmr-status{padding:12px 8px}
+.dcmr-error{color:var(--dsw-alias-state-error-primary);overflow-wrap:anywhere}
+.dcmr-icon{border:0.5px solid var(--dsw-alias-border-l3);background:transparent;color:var(--dsw-alias-label-primary);border-radius:var(--dsw-radius-sm,6px);cursor:pointer;padding:4px 9px;font:inherit;line-height:1.4;flex:none}
 .dcmr-icon:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}
-.dcmr-add{margin-top:14px}
-.dcmr-note{font-size:12px;color:var(--dsw-alias-label-tertiary);margin:20px 0 0}
-.dcmr-recent{margin-top:28px;border-top:1px solid var(--dsw-alias-border-l3);padding-top:18px}
-.dcmr-recent h3{font-size:15px;font-weight:600;margin:0 0 4px}
-.dcmr-activity{font-size:12px;color:var(--dsw-alias-label-secondary);margin:0 0 10px}
-.dcmr-event{display:flex;gap:10px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--dsw-alias-border-l3)}
-.dcmr-event-time{color:var(--dsw-alias-label-caption);width:64px;flex:none;font-variant-numeric:tabular-nums}
+.dcmr-add{align-self:flex-start;margin-top:8px}
+.dcmr-note{font-size:var(--dsh-content-font-size-secondary,13px);color:var(--dsw-alias-label-tertiary);margin:0;overflow-wrap:anywhere}
+.dcmr-block{display:flex;flex-direction:column;gap:8px;min-width:0;padding-top:16px;border-top:0.5px solid var(--dsw-alias-border-l2)}
+.dcmr-block h3{font-size:calc(15px + var(--dsh-content-font-delta,0px));line-height:calc(22px + var(--dsh-content-font-delta,0px));font-weight:500;margin:0;color:var(--dsw-alias-label-primary)}
+.dcmr-activity{font-size:var(--dsh-content-font-size-secondary,13px);line-height:calc(20px + var(--dsh-content-font-delta-secondary,0px));color:var(--dsw-alias-label-tertiary);margin:0;overflow-wrap:anywhere}
+.dcmr-events{display:flex;flex-direction:column}
+.dcmr-event{display:flex;gap:10px;align-items:baseline;padding:6px 0;border-bottom:0.5px solid var(--dsw-alias-border-l3)}
+.dcmr-event:last-child{border-bottom:0}
+.dcmr-event-time{color:var(--dsw-alias-label-caption);flex:none;font-size:var(--dsh-content-font-size-secondary,13px);font-variant-numeric:tabular-nums;white-space:nowrap}
 .dcmr-event-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.dcmr-event-route{min-width:0;overflow-wrap:anywhere}
-.dcmr-event-detail{font-size:12px;color:var(--dsw-alias-label-caption);overflow-wrap:anywhere}
+.dcmr-event-route{min-width:0;overflow-wrap:anywhere;font-size:var(--dsh-content-font-size,14px)}
+.dcmr-event-detail{font-size:var(--dsh-content-font-size-secondary,13px);color:var(--dsw-alias-label-caption);overflow-wrap:anywhere}
 .dcmr-badge[data-status=pending]{color:var(--dsw-alias-label-tertiary)}
-.dcmr-badge{font-size:11px;border-radius:var(--dsw-radius-sm,6px);padding:1px 6px;flex:none}
+.dcmr-badge{font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);border-radius:var(--dsw-radius-sm,6px);padding:1px 6px;flex:none;white-space:nowrap}
 .dcmr-badge[data-status=ok]{color:var(--dsw-alias-state-success-primary)}
 .dcmr-badge[data-status=error]{color:var(--dsw-alias-state-error-primary)}
 .dcmr-badge[data-status=direct],.dcmr-badge[data-status=follow]{color:var(--dsw-alias-label-tertiary)}
-.dcmr-field-label{font-size:12px;color:var(--dsw-alias-label-secondary)}
-.dcmr-input{font:inherit;color:var(--dsw-alias-label-primary);background:transparent;border:1px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-sm,6px);padding:6px 8px;max-width:220px}
+.dcmr-field{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
+.dcmr-field-label{font-size:var(--dsh-content-font-size,14px);color:var(--dsw-alias-label-primary)}
+.dcmr-input{box-sizing:border-box;font:inherit;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-3,var(--dsw-alias-bg-module-platform));border:0.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-sm,6px);padding:6px 10px;width:100%;max-width:280px}
 .dcmr-input:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary)}
 .dcmr-input:disabled{opacity:.55}
-.dcmr-field-hint{font-size:12px;color:var(--dsw-alias-label-caption);margin:0}
-.dcmr-actions{display:flex;gap:8px;margin-top:10px}
+.dcmr-field-hint{font-size:var(--dsh-content-font-size-secondary,13px);color:var(--dsw-alias-label-tertiary);margin:0}
+.dcmr-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
 `
 
     /** Rank a model name against a query: prefix hits first, then subsequence. */
@@ -383,7 +394,8 @@ window.__ModuleLoader__.load({
      * @param props.scope - `conversation` for the model queue, otherwise compaction.
      */
     function Activity(props) {
-      const { ctx, remote, t, mountError, scope, heading, hint, empty } = props
+      const { ctx, remote, t, mountError, scope, heading, hint, empty, loadingText, failedText } = props
+      const method = scope === 'conversation' ? 'conversationRecent' : 'compactionRecent'
       const [entries, setEntries] = useState([])
       const [state, setState] = useState('loading')
       const [failure, setFailure] = useState('')
@@ -392,8 +404,9 @@ window.__ModuleLoader__.load({
         let timer = null
         const load = async () => {
           try {
-            const api = typeof ctx?.get === 'function' ? ctx.get('remote.modelRouter') : remote?.modelRouter
-            const call = api?.recent ?? remote?.modelRouter?.recent
+            // Never call via bare reference: Client Remote methods read this.ctx.
+            const owner = remote?.modelRouter
+            const call = owner?.[method]
             if (typeof call !== 'function') {
               if (live) {
                 setFailure(mountError || 'remote.modelRouter is not mounted')
@@ -401,7 +414,7 @@ window.__ModuleLoader__.load({
               }
               return
             }
-            const result = await call(scope)
+            const result = await call.call(owner)
             if (!live) return
             if (!result || !result.ok) {
               setFailure(result?.error?.message || result?.error?.code || 'unknown Remote failure')
@@ -423,18 +436,18 @@ window.__ModuleLoader__.load({
         return () => { live = false; if (timer) clearInterval(timer) }
       }, [remote, scope])
       const label = { ok: t('statusOk'), error: t('statusError'), direct: t('statusDirect'), follow: t('statusFollow'), pending: t('statusPending') }
+      const failed = mountError || state === 'error'
       return h(
         'div',
-        { className: 'dcmr-recent' },
+        { className: 'dcmr-block' },
         h('h3', null, heading),
         h('p', { className: 'dcmr-activity' }, hint),
-        state === 'loading' && h('div', { className: 'dcmr-status', role: 'status' }, t('activityLoading')),
-        mountError && h('div', { className: 'dcmr-status dcmr-error', role: 'alert' }, t('activityFailed') + ' · ' + mountError),
-        !mountError && state === 'error' && h('div', { className: 'dcmr-status dcmr-error', role: 'alert' }, t('activityFailed') + (failure ? ' · ' + failure : '')),
-        state === 'ready' && entries.length === 0 && h('div', { className: 'dcmr-status' }, empty),
+        !failed && state === 'loading' && h('div', { className: 'dcmr-status', role: 'status' }, loadingText),
+        failed && h('div', { className: 'dcmr-status dcmr-error', role: 'alert' }, failedText + (failure ? ' · ' + failure : '')),
+        !failed && state === 'ready' && entries.length === 0 && h('div', { className: 'dcmr-status' }, empty),
         state === 'ready' && entries.length > 0 && h(
           'div',
-          { role: 'list', 'aria-live': 'polite', 'aria-label': heading },
+          { className: 'dcmr-events', role: 'list', 'aria-live': 'polite', 'aria-label': heading },
           ...[...entries].reverse().map(entry => h(
             'div',
             { className: 'dcmr-event', role: 'listitem', key: entry.seq },
@@ -600,7 +613,7 @@ window.__ModuleLoader__.load({
 
       return h(
         'div',
-        { className: 'dcmr-recent' },
+        { className: 'dcmr-block' },
         h('h3', null, t('thresholdTitle')),
         h('p', { className: 'dcmr-activity' }, t('thresholdHint')),
         row('ratio', t('thresholdRatio'), t('thresholdRatioHint'), ratio, setRatio),
@@ -727,19 +740,23 @@ window.__ModuleLoader__.load({
         { className: 'dcmr-page' },
         h('style', null, css),
         h('h2', null, t('title')),
-        h('p', { className: 'dcmr-help' }, t('modelsHint')),
         statusLine && h('div', { className: 'dcmr-status' }, statusLine),
-        h(ModelList, {
-          field: 'routes',
-          routes,
-          t, groups, loadState, busy, writable, openId, setOpenId,
-          onOpen: load,
-          save: saveList('routes'),
-        }),
-        !routes.some(r => r.provider && r.model) && h('div', { className: 'dcmr-status' }, t('autoHint')),
-        h('p', { className: 'dcmr-note' }, t('note')),
 
-        h('div', { className: 'dcmr-recent' },
+        h('div', { className: 'dcmr-block' },
+          h('h3', null, t('models')),
+          h('p', { className: 'dcmr-help' }, t('modelsHint')),
+          h(ModelList, {
+            field: 'routes',
+            routes,
+            t, groups, loadState, busy, writable, openId, setOpenId,
+            onOpen: load,
+            save: saveList('routes'),
+          }),
+          !routes.some(r => r.provider && r.model) && h('div', { className: 'dcmr-status' }, t('autoHint')),
+          h('p', { className: 'dcmr-note' }, t('note')),
+        ),
+
+        h('div', { className: 'dcmr-block' },
           h('h3', null, t('queueTitle')),
           h('p', { className: 'dcmr-activity' }, t('queueHint')),
           h(ModelList, {
@@ -770,10 +787,12 @@ window.__ModuleLoader__.load({
         h(Activity, {
           ctx: props.ctx, remote: props.ctx?.remote, t, mountError: props.mountError,
           scope: 'conversation', heading: t('recentModels'), hint: t('recentModelsHint'), empty: t('noModelActivity'),
+          loadingText: t('modelActivityLoading'), failedText: t('modelActivityFailed'),
         }),
         h(Activity, {
           ctx: props.ctx, remote: props.ctx?.remote, t, mountError: props.mountError,
           scope: 'compaction', heading: t('recent'), hint: t('recentHint'), empty: t('noActivity'),
+          loadingText: t('activityLoading'), failedText: t('activityFailed'),
         }),
       )
     }

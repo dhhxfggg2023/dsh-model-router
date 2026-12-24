@@ -28,9 +28,25 @@ export class ModelRouterStatus extends Service {
   }
 
   /**
-   * Most recent decisions from one activity log.
-   * @param scope - `conversation` for the model queue, anything else for compaction.
+   * Recent conversation-model switches.
    * @returns activity entries, newest last.
+   */
+  conversationRecent() {
+    return this.conversation.list()
+  }
+
+  /**
+   * Recent compaction activity.
+   * @returns activity entries, newest last.
+   */
+  compactionRecent() {
+    return this.compaction.list()
+  }
+
+  /**
+   * Compatibility helper; not exported over Remote (SRC parameters would use
+   * `src-json` codecs, which Client `$mount` rejects on input fields).
+   * @param scope - `conversation` for the model queue, anything else for compaction.
    */
   recent(scope) {
     return (scope === 'conversation' ? this.conversation : this.compaction).list()
@@ -47,8 +63,9 @@ Object.defineProperty(ModelRouterStatus.prototype, MARKER, {
   configurable: true,
   value: Object.freeze({
     version: 1,
-    methods: Object.freeze([descriptor('recent', [
-      { name: 'scope', wire: 'scope', source: 'json', codec: { mode: 'src-json' }, acceptsUndefined: true },
-    ])]),
+    methods: Object.freeze([
+      descriptor('conversationRecent', []),
+      descriptor('compactionRecent', []),
+    ]),
   }),
 })

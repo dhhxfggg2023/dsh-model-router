@@ -44,6 +44,8 @@
   "recentModels": "Recent model switches",
   "recentModelsHint": "Where each automatic switch went and why, newest first. Up to 20, in memory only.",
   "noModelActivity": "No automatic switch yet.",
+  "modelActivityLoading": "Loading model switches…",
+  "modelActivityFailed": "Could not load model switches.",
   "thresholdTitle": "Compaction threshold",
   "thresholdHint": "Compaction starts once the conversation reaches this fraction of the context window. Leave a field empty to keep the DSH default (0.8). A change applies from the next request, at its next pressure check.",
   "thresholdRatio": "Trigger ratio (0–1)",

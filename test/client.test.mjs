@@ -82,10 +82,11 @@ await import('../client.js')
  * `writes` collects each atomic `form.mutate` payload, and `mutateResult`
  * controls whether a write is accepted.
  */
-async function mount(snapshot, catalogGroups = [], failures = [], mutateResult = true, catalogImpl, recentImpl) {
+async function mount(snapshot, catalogGroups = [], failures = [], mutateResult = true, catalogImpl, recentImpl, conversationImpl) {
   const registrations = []
   const writes = []
   const mounts = []
+  const compactionDefault = recentImpl ?? (async () => ({ ok: true, value: [] }))
   const form = {
     subscribe: () => () => {},
     getSnapshot: () => snapshot,
@@ -101,7 +102,8 @@ async function mount(snapshot, catalogGroups = [], failures = [], mutateResult =
         return () => {}
       },
       modelRouter: {
-        recent: recentImpl ?? (async () => ({ ok: true, value: [] })),
+        compactionRecent: compactionDefault,
+        conversationRecent: conversationImpl ?? compactionDefault,
       },
       models: {
         catalog: catalogImpl ?? (async () => ({ ok: true, value: { groups: catalogGroups, failures } })),
@@ -304,15 +306,15 @@ test('mounts the Host status Remote namespace', async () => {
   assert.equal(mounted.mounts.length, 1, 'exactly one Remote contribution must be mounted')
   const contribution = mounted.mounts[0]
   assert.equal(contribution.package, 'dsh-model-router')
-  assert.equal(contribution.descriptors.length, 1)
-  const descriptor = contribution.descriptors[0]
-  assert.equal(descriptor.namespace, 'modelRouter')
-  assert.equal(descriptor.method, 'recent')
-  assert.equal(descriptor.service, 'modelRouterStatus')
-  // Both activity logs come from one method; the scope argument picks the log.
-  assert.deepEqual(descriptor.parameters.map(p => p.name), ['scope'])
-  assert.equal(descriptor.parameters[0].wire, 'scope')
-  assert.equal(descriptor.result.mode, 'strict')
+  assert.equal(contribution.descriptors.length, 2)
+  assert.deepEqual(contribution.descriptors.map(d => d.method), ['conversationRecent', 'compactionRecent'])
+  for (const descriptor of contribution.descriptors) {
+    assert.equal(descriptor.namespace, 'modelRouter')
+    assert.equal(descriptor.service, 'modelRouterStatus')
+    // Client $mount rejects non-strict input codecs; zero parameters satisfy it.
+    assert.deepEqual(descriptor.parameters, [])
+    assert.equal(descriptor.result.mode, 'strict')
+  }
 })
 
 test('renders recent compaction activity from the status Remote', async () => {
@@ -321,7 +323,7 @@ test('renders recent compaction activity from the status Remote', async () => {
   ] })
   const mounted = await mount(snapshot([]), [], [], true, undefined, recentImpl)
   await render(mounted)
-  const result = await mounted.ctx.remote.modelRouter.recent()
+  const result = await mounted.ctx.remote.modelRouter.compactionRecent()
   assert.equal(result.ok, true)
   assert.equal(result.value[0].from, 'main/pro')
   assert.equal(result.value[0].to, 'cheap/flash')
@@ -331,7 +333,7 @@ test('surfaces a failed status Remote read without crashing the page', async () 
   const recentImpl = async () => ({ ok: false, error: { code: 'gateway/internal' } })
   const mounted = await mount(snapshot([]), [], [], true, undefined, recentImpl)
   await render(mounted)
-  const result = await mounted.ctx.remote.modelRouter.recent()
+  const result = await mounted.ctx.remote.modelRouter.compactionRecent()
   assert.equal(result.ok, false, 'the Remote must report the failure to the page')
   assert.equal(result.error.code, 'gateway/internal')
 })
@@ -434,13 +436,35 @@ test('an inconsistent threshold pair is refused before it is written', async () 
   assert.match(textOf(after), /thresholdInvalidPair/, 'the reason is shown where the user typed')
 })
 
-test('both activity logs are read from the same Remote with a scope', async () => {
-  const seen = []
-  const recentImpl = async scope => {
-    seen.push(scope)
+test('each activity block calls its own zero-argument Remote and shows its own label', async () => {
+  const seen = { conversation: [], compaction: [] }
+  const conversationImpl = async (...args) => {
+    seen.conversation.push(args)
+    return { ok: true, value: [{ seq: 9, at: 1, from: 'a/1', to: 'b/chat-next', status: 'ok' }] }
+  }
+  const compactionImpl = async (...args) => {
+    seen.compaction.push(args)
     return { ok: true, value: [] }
   }
-  const mounted = await mount(snapshot([]), [], [], true, undefined, recentImpl)
-  await render(mounted)
-  assert.deepEqual(seen.sort(), ['compaction', 'conversation'], 'each log reads its own scope')
+  const mounted = await mount(snapshot([]), [], [], true, undefined, compactionImpl, conversationImpl)
+  const tree = await render(mounted)
+  assert.deepEqual(seen.conversation, [[]], 'conversation log called once with zero arguments')
+  assert.deepEqual(seen.compaction, [[]], 'compaction log called once with zero arguments')
+  const text = textOf(tree)
+  assert.match(text, /b\/chat-next/, 'conversation switch target is rendered')
+  assert.equal(text.includes('modelActivityFailed'), false, 'no failure shown when both calls succeed')
+  assert.equal(text.includes('activityFailed'), false, 'no compaction failure shown when both calls succeed')
+
+  // Now fail only compaction: the conversation log must keep working and only
+  // the compaction block may show its compaction-specific failure message.
+  const failMount = await mount(
+    snapshot([]), [], [], true, undefined,
+    async () => ({ ok: false, error: { code: 'gateway/internal', message: 'boom' } }),
+    async () => ({ ok: true, value: [{ seq: 10, at: 1, to: 'b/chat-next', status: 'ok' }] }),
+  )
+  const failText = textOf(await render(failMount))
+  assert.match(failText, /activityFailed · boom/, 'compaction failure uses the compaction label')
+  assert.equal(/modelActivityFailed/.test(failText), false, 'conversation block must not report compaction failure')
+  assert.equal(/noModelActivity/.test(failText), false, 'conversation entries render instead of the empty label')
+  assert.match(failText, /b\/chat-next/, 'conversation entries still render beside a compaction failure')
 })
