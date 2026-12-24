@@ -1,0 +1,41 @@
+{
+  "name": "dsh-model-router",
+  "version": "1.0.4",
+  "private": true,
+  "type": "module",
+  "description": "Route compaction summaries, fail conversation models over in a configured order, and set the compaction threshold — all from one settings page.",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "status.js",
+    "activity.js",
+    "queue.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-api-settings-controller"
+      ]
+    }
+  },
+  "dependencies": {
+    "@deepseek-ai/cordis": "^4.2.0",
+    "@deepseek-ai/schemastery": "^3.18.5"
+  }
+}

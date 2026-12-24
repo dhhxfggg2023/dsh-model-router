@@ -1,0 +1,5 @@
+# Insert the Host half. The browser half needs no row here:
+# dsh-client-modules compiles it from package.json `dsh.client` + `exports["./client"]`.
+- insert:
+    - id: model-router
+      name: 'dsh-model-router'
