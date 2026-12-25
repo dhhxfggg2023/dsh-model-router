@@ -240,6 +240,8 @@ test('splits settings into ordered subpages and a launcher', async () => {
   const clickTree = expandNode(mounted.launcher.Component({ ...launcherProps, openSettings: id => opened.push(id) }), [])
   for (const button of buttons(clickTree)) button.props.onClick()
   assert.deepEqual(opened, ['summary', 'queue', 'limits', 'activity'], 'each launcher entry opens its own settings section')
+  const rail = expandNode(mounted.launcher.Component({ wide: false, openSettings: () => {} }), [])
+  assert.equal(buttons(rail).length, 1, 'the collapsed rail stays one compact button')
 })
 
 test('each subpage renders only its own block', async () => {

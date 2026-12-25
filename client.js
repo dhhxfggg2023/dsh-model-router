@@ -844,6 +844,14 @@ window.__ModuleLoader__.load({
       sub ? null : h('span', { className: 'dcmr-launcher-icon', 'aria-hidden': 'true' }, '⚙'),
       wide ? h('span', null, label) : null,
       )
+      if (!wide) {
+        return h('button', {
+          className: 'dcmr-launcher-row', type: 'button',
+          'aria-label': props.t('title'),
+          title: props.t('title'),
+          onClick: () => props.openSettings('summary'),
+        }, h('span', { className: 'dcmr-launcher-icon', 'aria-hidden': 'true' }, '⚙'))
+      }
       return h(
         'div',
         { className: 'dcmr-launcher' },
