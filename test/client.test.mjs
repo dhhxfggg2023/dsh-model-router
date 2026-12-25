@@ -126,8 +126,8 @@ async function mount(snapshot, catalogGroups = [], failures = [], mutateResult =
   const sections = registrations.filter(r => r.options.name === 'settings.section')
   assert.deepEqual(sections.map(r => r.options.id), ['summary', 'queue', 'limits', 'activity'])
   const launcher = registrations.find(r => r.options.name === 'settings.launcher')
-  assert.ok(launcher, 'must register a sidebar launcher')
-  return { ...sections[0], sections, launcher, form, ctx, writes, mounts }
+  assert.equal(launcher, undefined, 'must not shadow the account-owned sidebar launcher')
+  return { ...sections[0], sections, form, ctx, writes, mounts }
 }
 
 /**
@@ -229,19 +229,10 @@ test('registers into settings.section with the Host entry id', async () => {
   assert.equal(typeof options.label, 'function')
 })
 
-test('splits settings into ordered subpages and a launcher', async () => {
+test('splits settings into ordered subpages without shadowing the sidebar launcher', async () => {
   const mounted = await mount(snapshot([]))
   assert.deepEqual(mounted.sections.map(r => r.options.order), [46, 47, 48, 49])
-  const launcherProps = { wide: true, openSettings: () => {} }
-  const launcherTree = expandNode(mounted.launcher.Component(launcherProps), [])
-  const labels = buttons(launcherTree).map(b => b.props['aria-label'])
-  assert.deepEqual(labels, ['navSummary', 'navQueue', 'navLimits', 'navActivity'])
-  const opened = []
-  const clickTree = expandNode(mounted.launcher.Component({ ...launcherProps, openSettings: id => opened.push(id) }), [])
-  for (const button of buttons(clickTree)) button.props.onClick()
-  assert.deepEqual(opened, ['summary', 'queue', 'limits', 'activity'], 'each launcher entry opens its own settings section')
-  const rail = expandNode(mounted.launcher.Component({ wide: false, openSettings: () => {} }), [])
-  assert.equal(buttons(rail).length, 1, 'the collapsed rail stays one compact button')
+  assert.deepEqual(mounted.sections.map(r => r.options.label()), ['navSummary', 'navQueue', 'navLimits', 'navActivity'])
 })
 
 test('each subpage renders only its own block', async () => {

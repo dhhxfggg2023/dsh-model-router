@@ -201,12 +201,6 @@ window.__ModuleLoader__.load({
 .dcmr-note{font-size:var(--dsh-content-font-size-secondary,13px);color:var(--dsw-alias-label-tertiary);margin:0;overflow-wrap:anywhere}
 .dcmr-block{display:flex;flex-direction:column;gap:8px;min-width:0;padding-top:16px;border-top:0.5px solid var(--dsw-alias-border-l2)}
 .dcmr-page>.dcmr-block:first-of-type{border-top:0;padding-top:0}
-.dcmr-launcher{display:flex;flex-direction:column;gap:2px;width:100%;border-radius:var(--dsw-radius-sm,6px)}
-.dcmr-launcher-row{box-sizing:border-box;width:100%;min-width:0;display:flex;align-items:center;gap:8px;padding:6px 8px;font:inherit;text-align:left;color:var(--dsw-alias-label-primary);background:transparent;border:0;border-radius:var(--dsw-radius-sm,6px);cursor:pointer}
-.dcmr-launcher-row:hover{background:var(--dsw-alias-interactive-bg-hover)}
-.dcmr-launcher-row:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary)}
-.dcmr-launcher-sub{padding-left:28px;font-size:var(--dsh-content-font-size-secondary,13px);line-height:calc(20px + var(--dsh-content-font-delta-secondary,0px));color:var(--dsw-alias-label-tertiary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dcmr-launcher-icon{width:16px;flex:none;display:inline-flex;align-items:center;justify-content:center}
 .dcmr-block h3{font-size:calc(15px + var(--dsh-content-font-delta,0px));line-height:calc(22px + var(--dsh-content-font-delta,0px));font-weight:500;margin:0;color:var(--dsw-alias-label-primary)}
 .dcmr-activity{font-size:var(--dsh-content-font-size-secondary,13px);line-height:calc(20px + var(--dsh-content-font-delta-secondary,0px));color:var(--dsw-alias-label-tertiary);margin:0;overflow-wrap:anywhere}
 .dcmr-events{display:flex;flex-direction:column}
@@ -831,34 +825,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** Sidebar launcher with one entry per settings subpage. */
-    function Launcher(props) {
-      const wide = props.wide === true
-      const entry = (id, label, sub) => h('button', {
-        key: id,
-        className: 'dcmr-launcher-row' + (sub ? ' dcmr-launcher-sub' : ''), type: 'button',
-        'aria-label': label,
-        title: label,
-        onClick: () => props.openSettings(id),
-      },
-      sub ? null : h('span', { className: 'dcmr-launcher-icon', 'aria-hidden': 'true' }, '⚙'),
-      wide ? h('span', null, label) : null,
-      )
-      if (!wide) {
-        return h('button', {
-          className: 'dcmr-launcher-row', type: 'button',
-          'aria-label': props.t('title'),
-          title: props.t('title'),
-          onClick: () => props.openSettings('summary'),
-        }, h('span', { className: 'dcmr-launcher-icon', 'aria-hidden': 'true' }, '⚙'))
-      }
-      return h(
-        'div',
-        { className: 'dcmr-launcher' },
-        ...parts.map(([id, label]) => entry(id, props.t(label), id !== 'summary')),
-      )
-    }
-
     return {
       inject: ['slots', 'locale', 'configForms', 'remote', 'remote.models'],
       async apply(ctx) {
@@ -876,12 +842,6 @@ window.__ModuleLoader__.load({
           disposeRemote = null
         }
         ctx.effect(() => () => disposeRemote?.())
-        ctx.slots.inject('settings.launcher', () =>
-          ctx.slots.register(
-            { name: 'settings.launcher', locale: NS },
-            props => h(Launcher, { ...props, t }),
-          ),
-        )
         for (const [id, label, order] of parts) {
           ctx.slots.inject('settings.section', () =>
             ctx.slots.register(
