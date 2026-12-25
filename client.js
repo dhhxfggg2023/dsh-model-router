@@ -40,6 +40,10 @@ window.__ModuleLoader__.load({
     }
     const zh = {
       title: '模型与上下文',
+      navSummary: '摘要模型',
+      navQueue: '对话模型',
+      navLimits: '压缩阈值',
+      navActivity: '活动记录',
       recent: '最近压缩活动',
       recentHint: '每次压缩实际使用的模型，最新的在最上面；失败会单独标出。最多 20 条，仅保存在内存，重启后清空。',
       noActivity: '还没有压缩活动。触发一次压缩后这里会显示去向。',
@@ -75,7 +79,7 @@ window.__ModuleLoader__.load({
       note: '只改派摘要那一次调用；压缩阈值的设置在下面。',
       priority: '优先级',
       queueTitle: '对话模型（按顺序自动切换）',
-      queueHint: '对话用的模型额度用完或出错停下时，自动换成这里的下一个模型，然后像你按了「继续」一样接着跑；用户自己发消息或换模型就重新从第一个开始。全部试过仍失败就停下，不会无限重试。',
+      queueHint: '对话用的模型额度用完或出错停下时，如果在队列里就换成它的下一个（到末尾绕回第一个）；不在队列里才从第一个开始。续跑像你按了「继续」一样；用户自己发消息或换模型就重新从第一个开始。全部试过仍失败就停下，不会无限重试。',
       queueEmpty: '未配置时，对话模型失败就按 DSH 原样停下。',
       queueAdd: '添加对话模型',
       recentModels: '最近对话模型切换',
@@ -100,6 +104,10 @@ window.__ModuleLoader__.load({
 
     const en = {
       title: 'Models & context',
+      navSummary: 'Model routing',
+      navQueue: 'Conversation failover',
+      navLimits: 'Compaction thresholds',
+      navActivity: 'Activity',
       recent: 'Recent compaction activity',
       recentHint: 'The model each compaction actually used, newest first; failed attempts are marked. Up to 20, in memory only, cleared on restart.',
       noActivity: 'No compaction yet. Trigger one and its route will appear here.',
@@ -135,7 +143,7 @@ window.__ModuleLoader__.load({
       note: 'Only the summarization call is rerouted; the compaction threshold is configured below.',
       priority: 'Priority',
       queueTitle: 'Conversation models (automatic switch)',
-      queueHint: 'When the model you are talking to runs out of quota or stops with an error, this switches to the next model here and carries on as if you had pressed Continue. Sending a message yourself or picking a model restarts the queue at its head. If every model has been tried the turn stops instead of retrying forever.',
+      queueHint: 'When the model you are talking to runs out of quota or stops with an error, this switches to the next model after it here (wrapping to the first), or to the first model when the failed one is outside the queue. It then carries on as if you had pressed Continue. Sending a message yourself or picking a model restarts the queue at its head. If every model has been tried the turn stops instead of retrying forever.',
       queueEmpty: 'With nothing configured, a failed conversation model stops the turn, as stock DSH does.',
       queueAdd: 'Add conversation model',
       recentModels: 'Recent model switches',
@@ -192,6 +200,13 @@ window.__ModuleLoader__.load({
 .dcmr-add{align-self:flex-start;margin-top:8px}
 .dcmr-note{font-size:var(--dsh-content-font-size-secondary,13px);color:var(--dsw-alias-label-tertiary);margin:0;overflow-wrap:anywhere}
 .dcmr-block{display:flex;flex-direction:column;gap:8px;min-width:0;padding-top:16px;border-top:0.5px solid var(--dsw-alias-border-l2)}
+.dcmr-page>.dcmr-block:first-of-type{border-top:0;padding-top:0}
+.dcmr-launcher{display:flex;flex-direction:column;gap:2px;width:100%;border-radius:var(--dsw-radius-sm,6px)}
+.dcmr-launcher-row{box-sizing:border-box;width:100%;min-width:0;display:flex;align-items:center;gap:8px;padding:6px 8px;font:inherit;text-align:left;color:var(--dsw-alias-label-primary);background:transparent;border:0;border-radius:var(--dsw-radius-sm,6px);cursor:pointer}
+.dcmr-launcher-row:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.dcmr-launcher-row:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary)}
+.dcmr-launcher-sub{padding-left:28px;font-size:var(--dsh-content-font-size-secondary,13px);line-height:calc(20px + var(--dsh-content-font-delta-secondary,0px));color:var(--dsw-alias-label-tertiary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dcmr-launcher-icon{width:16px;flex:none;display:inline-flex;align-items:center;justify-content:center}
 .dcmr-block h3{font-size:calc(15px + var(--dsh-content-font-delta,0px));line-height:calc(22px + var(--dsh-content-font-delta,0px));font-weight:500;margin:0;color:var(--dsw-alias-label-primary)}
 .dcmr-activity{font-size:var(--dsh-content-font-size-secondary,13px);line-height:calc(20px + var(--dsh-content-font-delta-secondary,0px));color:var(--dsw-alias-label-tertiary);margin:0;overflow-wrap:anywhere}
 .dcmr-events{display:flex;flex-direction:column}
@@ -383,6 +398,15 @@ window.__ModuleLoader__.load({
     // Two picker families share one page, so each menu id is namespaced by its
     // list; `openId` stays a single value so only one menu is ever open.
     const EMPTY = { provider: '', model: '' }
+    /** Ordered settings subpages, shared by the sidebar launcher and nav. */
+    const parts = [
+      ['summary', 'navSummary', 46],
+      ['queue', 'navQueue', 47],
+      ['limits', 'navLimits', 48],
+      ['activity', 'navActivity', 49],
+    ]
+    /** Render every visible part of the large settings form, one page at a time. */
+    const labelKey = id => 'nav' + id[0].toUpperCase() + id.slice(1)
 
     /** Format an epoch ms as a short local clock time. */
     function clock(at) {
@@ -649,7 +673,7 @@ window.__ModuleLoader__.load({
     }
 
     function Page(props) {
-      const { form, t } = props
+      const { form, t, view } = props
       const snapshot = useSyncExternalStore(
         fn => form.subscribe(fn),
         () => form.getSnapshot(),
@@ -741,14 +765,14 @@ window.__ModuleLoader__.load({
       const statusLine = unavailable ? t('unavailable')
         : !snapshot.writable && snapshot.status === 'ready' ? t('readOnly') : ''
 
-      return h(
-        'section',
-        { className: 'dcmr-page' },
-        h('style', null, css),
-        h('h2', null, t('title')),
-        statusLine && h('div', { className: 'dcmr-status' }, statusLine),
-
-        h('div', { className: 'dcmr-block' },
+      const status = statusLine && h('div', { className: 'dcmr-status' }, statusLine)
+      const notice = message && h(
+        'div',
+        { role: error ? 'alert' : 'status', className: 'dcmr-status' + (error ? ' dcmr-error' : '') },
+        t(message),
+      )
+      const blocks = {
+        summary: h('div', { className: 'dcmr-block' },
           h('h3', null, t('models')),
           h('p', { className: 'dcmr-help' }, t('modelsHint')),
           h(ModelList, {
@@ -761,8 +785,7 @@ window.__ModuleLoader__.load({
           !routes.some(r => r.provider && r.model) && h('div', { className: 'dcmr-status' }, t('autoHint')),
           h('p', { className: 'dcmr-note' }, t('note')),
         ),
-
-        h('div', { className: 'dcmr-block' },
+        queue: h('div', { className: 'dcmr-block' },
           h('h3', null, t('queueTitle')),
           h('p', { className: 'dcmr-activity' }, t('queueHint')),
           h(ModelList, {
@@ -774,14 +797,7 @@ window.__ModuleLoader__.load({
           }),
           !modelQueue.some(r => r.provider && r.model) && h('div', { className: 'dcmr-status' }, t('queueEmpty')),
         ),
-
-        message && h(
-          'div',
-          { role: error ? 'alert' : 'status', className: 'dcmr-status' + (error ? ' dcmr-error' : '') },
-          t(message),
-        ),
-
-        h(Thresholds, {
+        limits: h(Thresholds, {
           value,
           t,
           writable,
@@ -789,17 +805,49 @@ window.__ModuleLoader__.load({
           save: saveThresholds,
           reset: resetThresholds,
         }),
+        activity: h('div', { className: 'dcmr-block' },
+          h(Activity, {
+            ctx: props.ctx, remote: props.ctx?.remote, t, mountError: props.mountError,
+            scope: 'conversation', heading: t('recentModels'), hint: t('recentModelsHint'), empty: t('noModelActivity'),
+            loadingText: t('modelActivityLoading'), failedText: t('modelActivityFailed'),
+          }),
+          h(Activity, {
+            ctx: props.ctx, remote: props.ctx?.remote, t, mountError: props.mountError,
+            scope: 'compaction', heading: t('recent'), hint: t('recentHint'), empty: t('noActivity'),
+            loadingText: t('activityLoading'), failedText: t('activityFailed'),
+          }),
+        ),
+      }
+      const views = ['summary', 'queue', 'limits', 'activity']
+      const active = views.includes(view) ? view : views[0]
+      return h(
+        'section',
+        { className: 'dcmr-page' },
+        h('style', null, css),
+        h('h2', null, t('title')),
+        status,
+        notice,
+        blocks[active],
+      )
+    }
 
-        h(Activity, {
-          ctx: props.ctx, remote: props.ctx?.remote, t, mountError: props.mountError,
-          scope: 'conversation', heading: t('recentModels'), hint: t('recentModelsHint'), empty: t('noModelActivity'),
-          loadingText: t('modelActivityLoading'), failedText: t('modelActivityFailed'),
-        }),
-        h(Activity, {
-          ctx: props.ctx, remote: props.ctx?.remote, t, mountError: props.mountError,
-          scope: 'compaction', heading: t('recent'), hint: t('recentHint'), empty: t('noActivity'),
-          loadingText: t('activityLoading'), failedText: t('activityFailed'),
-        }),
+    /** Sidebar launcher with one entry per settings subpage. */
+    function Launcher(props) {
+      const wide = props.wide === true
+      const entry = (id, label, sub) => h('button', {
+        key: id,
+        className: 'dcmr-launcher-row' + (sub ? ' dcmr-launcher-sub' : ''), type: 'button',
+        'aria-label': label,
+        title: label,
+        onClick: () => props.openSettings(id),
+      },
+      sub ? null : h('span', { className: 'dcmr-launcher-icon', 'aria-hidden': 'true' }, '⚙'),
+      wide ? h('span', null, label) : null,
+      )
+      return h(
+        'div',
+        { className: 'dcmr-launcher' },
+        ...parts.map(([id, label]) => entry(id, props.t(label), id !== 'summary')),
       )
     }
 
@@ -820,19 +868,27 @@ window.__ModuleLoader__.load({
           disposeRemote = null
         }
         ctx.effect(() => () => disposeRemote?.())
-        ctx.slots.inject('settings.section', () =>
+        ctx.slots.inject('settings.launcher', () =>
           ctx.slots.register(
-            {
-              name: 'settings.section',
-              id: NAMESPACE,
-              order: 46,
-              label: () => t('title'),
-              locale: NS,
-              inject: () => ({ ctx, form, t, mountError }),
-            },
-            Page,
+            { name: 'settings.launcher', locale: NS },
+            props => h(Launcher, { ...props, t }),
           ),
         )
+        for (const [id, label, order] of parts) {
+          ctx.slots.inject('settings.section', () =>
+            ctx.slots.register(
+              {
+                name: 'settings.section',
+                id,
+                order,
+                label: () => t(labelKey(id)),
+                locale: NS,
+                inject: () => ({ ctx, form, t, view: id, mountError }),
+              },
+              Page,
+            ),
+          )
+        }
       },
     }
   },
