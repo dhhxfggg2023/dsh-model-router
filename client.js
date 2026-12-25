@@ -40,10 +40,10 @@ window.__ModuleLoader__.load({
     }
     const zh = {
       title: '模型与上下文',
-      navSummary: '摘要模型',
-      navQueue: '对话模型',
-      navLimits: '压缩阈值',
-      navActivity: '活动记录',
+      tabSummary: '摘要模型',
+      tabQueue: '对话模型',
+      tabLimits: '压缩阈值',
+      tabActivity: '活动记录',
       recent: '最近压缩活动',
       recentHint: '每次压缩实际使用的模型，最新的在最上面；失败会单独标出。最多 20 条，仅保存在内存，重启后清空。',
       noActivity: '还没有压缩活动。触发一次压缩后这里会显示去向。',
@@ -104,10 +104,10 @@ window.__ModuleLoader__.load({
 
     const en = {
       title: 'Models & context',
-      navSummary: 'Model routing',
-      navQueue: 'Conversation failover',
-      navLimits: 'Compaction thresholds',
-      navActivity: 'Activity',
+      tabSummary: 'Summarization',
+      tabQueue: 'Conversation',
+      tabLimits: 'Thresholds',
+      tabActivity: 'Activity',
       recent: 'Recent compaction activity',
       recentHint: 'The model each compaction actually used, newest first; failed attempts are marked. Up to 20, in memory only, cleared on restart.',
       noActivity: 'No compaction yet. Trigger one and its route will appear here.',
@@ -201,6 +201,11 @@ window.__ModuleLoader__.load({
 .dcmr-note{font-size:var(--dsh-content-font-size-secondary,13px);color:var(--dsw-alias-label-tertiary);margin:0;overflow-wrap:anywhere}
 .dcmr-block{display:flex;flex-direction:column;gap:8px;min-width:0;padding-top:16px;border-top:0.5px solid var(--dsw-alias-border-l2)}
 .dcmr-page>.dcmr-block:first-of-type{border-top:0;padding-top:0}
+.dcmr-tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:0.5px solid var(--dsw-alias-border-l2);padding-bottom:6px}
+.dcmr-tab{box-sizing:border-box;font:inherit;white-space:nowrap;color:var(--dsw-alias-label-tertiary);background:transparent;border:0;border-radius:var(--dsw-radius-sm,6px);padding:6px 12px;cursor:pointer}
+.dcmr-tab:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+.dcmr-tab:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary)}
+.dcmr-tab[aria-current=page]{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover)}
 .dcmr-block h3{font-size:calc(15px + var(--dsh-content-font-delta,0px));line-height:calc(22px + var(--dsh-content-font-delta,0px));font-weight:500;margin:0;color:var(--dsw-alias-label-primary)}
 .dcmr-activity{font-size:var(--dsh-content-font-size-secondary,13px);line-height:calc(20px + var(--dsh-content-font-delta-secondary,0px));color:var(--dsw-alias-label-tertiary);margin:0;overflow-wrap:anywhere}
 .dcmr-events{display:flex;flex-direction:column}
@@ -392,15 +397,9 @@ window.__ModuleLoader__.load({
     // Two picker families share one page, so each menu id is namespaced by its
     // list; `openId` stays a single value so only one menu is ever open.
     const EMPTY = { provider: '', model: '' }
-    /** Ordered settings subpages, shared by the sidebar launcher and nav. */
-    const parts = [
-      ['summary', 'navSummary', 46],
-      ['queue', 'navQueue', 47],
-      ['limits', 'navLimits', 48],
-      ['activity', 'navActivity', 49],
-    ]
-    /** Render every visible part of the large settings form, one page at a time. */
-    const labelKey = id => 'nav' + id[0].toUpperCase() + id.slice(1)
+    /** Internal tabs of the single "Models & context" settings section. */
+    const tabs = ['summary', 'queue', 'limits', 'activity']
+    const tabKey = id => 'tab' + id[0].toUpperCase() + id.slice(1)
 
     /** Format an epoch ms as a short local clock time. */
     function clock(at) {
@@ -667,7 +666,8 @@ window.__ModuleLoader__.load({
     }
 
     function Page(props) {
-      const { form, t, view } = props
+      const { form, t } = props
+      const [view, setView] = useState('summary')
       const snapshot = useSyncExternalStore(
         fn => form.subscribe(fn),
         () => form.getSnapshot(),
@@ -812,14 +812,22 @@ window.__ModuleLoader__.load({
           }),
         ),
       }
-      const views = ['summary', 'queue', 'limits', 'activity']
-      const active = views.includes(view) ? view : views[0]
+      const active = tabs.includes(view) ? view : tabs[0]
       return h(
         'section',
         { className: 'dcmr-page' },
         h('style', null, css),
         h('h2', null, t('title')),
         status,
+        h('nav', { className: 'dcmr-tabs', 'aria-label': t('title') },
+          ...tabs.map(id => h('button', {
+            key: id,
+            className: 'dcmr-tab',
+            type: 'button',
+            'aria-current': id === active ? 'page' : undefined,
+            onClick: () => { setOpenId(null); setView(id) },
+          }, t(tabKey(id)))),
+        ),
         notice,
         blocks[active],
       )
@@ -842,21 +850,19 @@ window.__ModuleLoader__.load({
           disposeRemote = null
         }
         ctx.effect(() => () => disposeRemote?.())
-        for (const [id, label, order] of parts) {
-          ctx.slots.inject('settings.section', () =>
-            ctx.slots.register(
-              {
-                name: 'settings.section',
-                id,
-                order,
-                label: () => t(labelKey(id)),
-                locale: NS,
-                inject: () => ({ ctx, form, t, view: id, mountError }),
-              },
-              Page,
-            ),
-          )
-        }
+        ctx.slots.inject('settings.section', () =>
+          ctx.slots.register(
+            {
+              name: 'settings.section',
+              id: NAMESPACE,
+              order: 46,
+              label: () => t('title'),
+              locale: NS,
+              inject: () => ({ ctx, form, t, mountError }),
+            },
+            Page,
+          ),
+        )
       },
     }
   },

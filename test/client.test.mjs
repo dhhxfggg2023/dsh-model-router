@@ -124,7 +124,7 @@ async function mount(snapshot, catalogGroups = [], failures = [], mutateResult =
   assert.equal(mod.inject.includes('remote.models'), true, 'client must inject the models Remote')
   await mod.apply(ctx)
   const sections = registrations.filter(r => r.options.name === 'settings.section')
-  assert.deepEqual(sections.map(r => r.options.id), ['summary', 'queue', 'limits', 'activity'])
+  assert.deepEqual(sections.map(r => r.options.id), ['model-router'])
   const launcher = registrations.find(r => r.options.name === 'settings.launcher')
   assert.equal(launcher, undefined, 'must not shadow the account-owned sidebar launcher')
   return { ...sections[0], sections, form, ctx, writes, mounts }
@@ -222,37 +222,57 @@ function inputs(tree) {
 
 const snapshot = (routes, extra = {}) => ({ status: 'ready', writable: true, value: { routes, ...extra } })
 
+/** Click one in-page tab and return the freshly rendered tree. */
+async function selectTab(mounted, name) {
+  const tab = buttons(await render(mounted)).find(b => b.props.className === 'dcmr-tab' && textOf(b) === name)
+  assert.ok(tab, 'tab ' + name + ' must exist')
+  tab.props.onClick()
+  return render(mounted)
+}
+
 test('registers into settings.section with the Host entry id', async () => {
   const { options } = await mount(snapshot([]))
   assert.equal(options.name, 'settings.section')
-  assert.equal(options.id, 'summary', 'first part is the summarization chain')
+  assert.equal(options.id, 'model-router', 'id must equal the Host entry id it writes through')
   assert.equal(typeof options.label, 'function')
 })
 
-test('splits settings into ordered subpages without shadowing the sidebar launcher', async () => {
+test('keeps one settings section with four internal tabs', async () => {
   const mounted = await mount(snapshot([]))
-  assert.deepEqual(mounted.sections.map(r => r.options.order), [46, 47, 48, 49])
-  assert.deepEqual(mounted.sections.map(r => r.options.label()), ['navSummary', 'navQueue', 'navLimits', 'navActivity'])
+  assert.equal(mounted.sections.length, 1)
+  assert.equal(mounted.options.label(), 'title')
+  const tree = await render(mounted)
+  const tabs = buttons(tree).filter(b => b.props.className === 'dcmr-tab')
+  assert.deepEqual(tabs.map(b => textOf(b)), ['tabSummary', 'tabQueue', 'tabLimits', 'tabActivity'])
+  assert.equal(tabs[0].props['aria-current'], 'page')
 })
 
-test('each subpage renders only its own block', async () => {
+test('clicking a tab switches the block inside the same page', async () => {
   const config = snapshot([{ provider: 'a', model: 'summary' }], {
     modelQueue: [{ provider: 'b', model: 'chat' }],
     thresholdRatio: 0.7,
   })
-  const first = await mount(config)
-  const summary = textOf(await render(first))
+  const mounted = await mount(config)
+  const summary = textOf(await render(mounted))
   assert.match(summary, /priority 1/)
   assert.equal(summary.includes('queueTitle'), false, 'the conversation queue lives on its own page')
   assert.equal(summary.includes('thresholdRatio'), false, 'thresholds live on their own page')
-  const queue = await mount(config)
-  queue.options = queue.sections[1].options
-  queue.Component = queue.sections[1].Component
-  assert.match(textOf(await render(queue)), /queueTitle/)
-  const limits = await mount(config)
-  limits.options = limits.sections[2].options
-  limits.Component = limits.sections[2].Component
-  assert.equal(inputs(await render(limits)).find(i => i.props.id === 'dcmr-ratio').props.value, '0.7')
+  const tabs = tree => buttons(tree).filter(b => b.props.className === 'dcmr-tab')
+  let tree = await render(mounted)
+  tabs(tree)[1].props.onClick()
+  tree = await render(mounted)
+  assert.match(textOf(tree), /queueTitle/)
+  tabs(tree)[2].props.onClick()
+  tree = await render(mounted)
+  assert.equal(inputs(tree).find(i => i.props.id === 'dcmr-ratio').props.value, '0.7')
+  tabs(tree)[3].props.onClick()
+  tree = await render(mounted)
+  const activity = textOf(tree)
+  assert.match(activity, /recentModels/)
+  assert.match(activity, /recent/)
+  tabs(tree)[0].props.onClick()
+  tree = await render(mounted)
+  assert.equal(tabs(tree)[0].props['aria-current'], 'page')
 })
 
 test('renders every configured model in priority order', async () => {
@@ -377,9 +397,7 @@ test('renders the conversation queue separately from the chain', async () => {
       modelQueue: [{ provider: 'b', model: 'chat-one' }, { provider: 'c', model: 'chat-two' }],
     },
   })
-  mounted.options = mounted.sections[1].options
-  mounted.Component = mounted.sections[1].Component
-  const tree = await render(mounted)
+  const tree = await selectTab(mounted, 'tabQueue')
   const labels = buttons(tree).map(b => b.props['aria-label']).filter(Boolean)
   assert.equal(labels.filter(l => l.startsWith('remove routes')).length, 0, 'the summarization chain is on another page')
   assert.equal(labels.filter(l => l.startsWith('remove modelQueue')).length, 2, 'the queue keeps its own rows')
@@ -392,9 +410,7 @@ test('a row edit writes only its own list', async () => {
     writable: true,
     value: { routes: [{ provider: 'a', model: 'summary' }], modelQueue: [{ provider: 'b', model: 'chat' }] },
   })
-  mounted.options = mounted.sections[1].options
-  mounted.Component = mounted.sections[1].Component
-  await render(mounted)
+  await selectTab(mounted, 'tabQueue')
   // The seventh button of the first row is its remove control; the page hands
   // the whole list to one atomic `set`, so the field name is the only address.
   const remove = buttons(await render(mounted)).find(b => String(b.props['aria-label']).startsWith('remove modelQueue'))
@@ -405,9 +421,7 @@ test('a row edit writes only its own list', async () => {
 
 test('the queue hint explains that nothing is invented for the model', async () => {
   const mounted = await mount(snapshot([]))
-  mounted.options = mounted.sections[1].options
-  mounted.Component = mounted.sections[1].Component
-  const text = textOf(await render(mounted))
+  const text = textOf(await selectTab(mounted, 'tabQueue'))
   assert.match(text, /queueHint/)
   assert.match(text, /queueEmpty/)
 })
@@ -418,9 +432,7 @@ test('the threshold form shows the stored values', async () => {
     writable: true,
     value: { routes: [], thresholdRatio: 0.7, headroomTokens: 4096, retainRatio: 0.1 },
   })
-  mounted.options = mounted.sections[2].options
-  mounted.Component = mounted.sections[2].Component
-  const tree = await render(mounted)
+  const tree = await selectTab(mounted, 'tabLimits')
   const fields = Object.fromEntries(inputs(tree).map(i => [i.props.id, i.props.value]))
   assert.equal(fields['dcmr-ratio'], '0.7')
   assert.equal(fields['dcmr-headroom'], '4096')
@@ -429,9 +441,7 @@ test('the threshold form shows the stored values', async () => {
 
 test('an empty threshold field means the DSH default', async () => {
   const mounted = await mount(snapshot([]))
-  mounted.options = mounted.sections[2].options
-  mounted.Component = mounted.sections[2].Component
-  const tree = await render(mounted)
+  const tree = await selectTab(mounted, 'tabLimits')
   const fields = Object.fromEntries(inputs(tree).map(i => [i.props.id, i.props.value]))
   assert.equal(fields['dcmr-ratio'], '', 'nothing stored shows no number')
   assert.equal(fields['dcmr-headroom'], '')
@@ -440,9 +450,7 @@ test('an empty threshold field means the DSH default', async () => {
 
 test('saving thresholds writes one op per filled field', async () => {
   const mounted = await mount(snapshot([]))
-  mounted.options = mounted.sections[2].options
-  mounted.Component = mounted.sections[2].Component
-  const tree = await render(mounted)
+  const tree = await selectTab(mounted, 'tabLimits')
   // Typing schedules a render; the save handler must be the one that sees the
   // typed value, so it is taken from the tree rendered after the edit.
   inputs(tree).find(i => i.props.id === 'dcmr-ratio').props.onChange({ target: { value: '0.6' } })
@@ -458,9 +466,7 @@ test('restoring defaults unsets every threshold field', async () => {
     writable: true,
     value: { routes: [], thresholdRatio: 0.7, headroomTokens: 4096, retainRatio: 0.1 },
   })
-  mounted.options = mounted.sections[2].options
-  mounted.Component = mounted.sections[2].Component
-  const reset = buttons(await render(mounted)).find(b => textOf(b).includes('thresholdReset'))
+  const reset = buttons(await selectTab(mounted, 'tabLimits')).find(b => textOf(b).includes('thresholdReset'))
   reset.props.onClick()
   await new Promise(resolve => setImmediate(resolve))
   assert.deepEqual(mounted.writes.at(-1), [
@@ -472,9 +478,7 @@ test('restoring defaults unsets every threshold field', async () => {
 
 test('an inconsistent threshold pair is refused before it is written', async () => {
   const mounted = await mount(snapshot([]))
-  mounted.options = mounted.sections[2].options
-  mounted.Component = mounted.sections[2].Component
-  const tree = await render(mounted)
+  const tree = await selectTab(mounted, 'tabLimits')
   inputs(tree).find(i => i.props.id === 'dcmr-ratio').props.onChange({ target: { value: '0.1' } })
   const typed = await render(mounted)
   inputs(typed).find(i => i.props.id === 'dcmr-retain').props.onChange({ target: { value: '0.5' } })
@@ -497,9 +501,7 @@ test('each activity block calls its own zero-argument Remote and shows its own l
     return { ok: true, value: [] }
   }
   const mounted = await mount(snapshot([]), [], [], true, undefined, compactionImpl, conversationImpl)
-  mounted.options = mounted.sections[3].options
-  mounted.Component = mounted.sections[3].Component
-  const tree = await render(mounted)
+  const tree = await selectTab(mounted, 'tabActivity')
   assert.deepEqual(seen.conversation, [[]], 'conversation log called once with zero arguments')
   assert.deepEqual(seen.compaction, [[]], 'compaction log called once with zero arguments')
   const text = textOf(tree)
@@ -514,9 +516,7 @@ test('each activity block calls its own zero-argument Remote and shows its own l
     async () => ({ ok: false, error: { code: 'gateway/internal', message: 'boom' } }),
     async () => ({ ok: true, value: [{ seq: 10, at: 1, to: 'b/chat-next', status: 'ok' }] }),
   )
-  failMount.options = failMount.sections[3].options
-  failMount.Component = failMount.sections[3].Component
-  const failText = textOf(await render(failMount))
+  const failText = textOf(await selectTab(failMount, 'tabActivity'))
   assert.match(failText, /activityFailed · boom/, 'compaction failure uses the compaction label')
   assert.equal(/modelActivityFailed/.test(failText), false, 'conversation block must not report compaction failure')
   assert.equal(/noModelActivity/.test(failText), false, 'conversation entries render instead of the empty label')
